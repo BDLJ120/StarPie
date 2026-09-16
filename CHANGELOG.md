@@ -29,6 +29,16 @@
    - **打开时序重塑**：实测埋点显示控制台打开约 1.3s，其中数据绑定初始化约 0.8s、XAML 解析约 0.33s。现将重量级数据绑定从构造函数移出至首帧渲染之后（`ContentRendered` → `ApplicationIdle`），窗口空壳于约 0.4s 即完成上屏并可交互，内容随后无感填充；请求页签暂存于 `_pendingTabRequest` 待初始化完成后消费，普通启动与静默启动路径行为一致；
    - 控制台关闭 30 秒延迟释放路径实测验证：工作集回落至约 31.6MB，稳居 15~30MB 后台驻留基准。
 
+5. **InvariantGlobalization 文化裁剪导致控制台必崩的存量缺陷根治 (Fix InvariantGlobalization-Induced Console Crash)**：
+   - **析因**：csproj 自 v1.6.8 起启用 `InvariantGlobalization=true` 裁剪 ICU 全球化数据，而 WPF 绑定引擎在 `Window.Show()` 时通过 `XmlLanguage.GetSpecificCulture()` 解析元素语言，对未设置 `Language` 的元素硬编码回退到小写 `"en-us"` 并构造具体 `CultureInfo` —— 不变文化模式下任何具体文化都不存在，必然抛出 `InvalidOperationException: Cannot find non-neutral culture related to 'en-us'`；绑定引擎的 `TransferValue` 普遍调用 `GetCulture`，逐绑定补 `ConverterCulture` 不可行；
+   - **根治**：改为 `InvariantGlobalization=false`，代价仅为 ICU 数据惰性加载的数 MB 内存映射，远在静默驻留预算内；实测验证错误完全消失，控制台正常创建，配置加载、钩子与托盘零错误；
+   - 该缺陷自 v1.6.8 起潜伏，任何用户首次打开控制台即触发（报错弹窗点掉后应用即退出）。
+
+6. **版本命名与发布说明 (Version Naming & Publication Notes)**：
+   - 上游 v1.7.3-beta.6/beta.7 已被不同内容占用，本版本更名 **v1.7.3-perf.1**（14 处版本同步点全部更新），基于上游 `v1.7.3-beta.5`（c770c1a）构建，diff 恰为本次性能工作的 20 个文件；
+   - 发布渠道：`release/perf-tuning` 分支 + `v1.7.3-perf.1` 标签 + PR #120（https://github.com/Star-Pie/StarPie/pull/120），Release 页含轻量版 12.4MB 与独立版 94.9MB 双 ZIP；
+   - 全部优化均有真实测量数据支撑（111 次手势埋点、控制台分段打点、发布前后内存对照），摘要页见 `releases/v1.7.3-perf.1/RELEASE_HIGHLIGHTS.md`。
+
 ## [v1.7.3-beta.5] - 2026-09-10
 
 ### 🌟 唤出一二级轮盘全展开 & 开箱高颜值默认配置友好优化 (Auto-Expand Sub-Rings & Out-of-Box Aesthetic Defaults)
